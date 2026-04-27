@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block title %}Branding — {{ tenant.nombre }}{% endblock %}
+
+{% block content %}
+<h1>Branding</h1>
+<form method="post" enctype="multipart/form-data" class="card">
+    {{ form.hidden_tag() }}
+    <label>{{ form.nombre.label }}</label>
+    {{ form.nombre() }}
+
+    <div class="grid-2">
+        <div>
+            <label>{{ form.color_primario.label }}</label>
+            {{ form.color_primario(type="color") }}
+        </div>
+        <div>
+            <label>{{ form.color_secundario.label }}</label>
+            {{ form.color_secundario(type="color") }}
+        </div>
+    </div>
+
+    <label>{{ form.bienvenida.label }}</label>
+    {{ form.bienvenida() }}
+
+    <label>{{ form.logo.label }}</label>
+    {% if tenant.logo_path %}
+        <div class="logo-actual">
+            <img src="{{ url_for('static', filename=tenant.logo_path) }}" alt="logo actual">
+            <small>Logo actual. Sube uno nuevo para reemplazarlo.</small>
+        </div>
+    {% endif %}
+    {{ form.logo() }}
+
+    <div class="acciones-form">
+        <button class="btn primary" type="submit" name="submit">Guardar</button>
+        {% if tenant.logo_path %}
+            {{ form.quitar_logo(class="btn ghost") }}
+        {% endif %}
+    </div>
+</form>
+
+<div class="card preview" style="--c1: {{ tenant.color_primario }}; --c2: {{ tenant.color_secundario }}">
+    <h2>Vista previa</h2>
+    <div class="preview-chat">
+        <div class="preview-header">
+            {% if tenant.logo_path %}
+                <img src="{{ url_for('static', filename=tenant.logo_path) }}" class="preview-logo" alt="logo">
+            {% endif %}
+            <span>{{ tenant.nombre }}</span>
+        </div>
+        <div class="preview-msg jarvis">{{ tenant.bienvenida }}</div>
+    </div>
+</div>
+{% endblock %}

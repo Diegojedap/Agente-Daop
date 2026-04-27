@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}DAOP{% endblock %}</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    <script>
+        // Tema (corre antes del render para evitar parpadeo)
+        (function() {
+            var t = localStorage.getItem('jarvis_theme') || 'dark';
+            document.documentElement.setAttribute('data-theme', t);
+        })();
+    </script>
+    {% block head %}{% endblock %}
+</head>
+<body class="{% block body_class %}{% endblock %}">
+    {% block layout %}
+    <header class="topbar">
+        <a class="brand" href="{{ url_for('home') if 'home' in (request.endpoint or '') else url_for('auth.login') }}">DAOP</a>
+        <nav class="topnav">
+            {% if current_user.is_authenticated %}
+                {% if current_user.is_super %}
+                    <a href="{{ url_for('super.dashboard') }}">Empresas</a>
+                {% endif %}
+                {% if current_user.is_admin %}
+                    <a href="{{ url_for('admin.dashboard') }}">Mi panel</a>
+                    <a href="{{ url_for('admin.branding') }}">Branding</a>
+                    <a href="{{ url_for('admin.prompt') }}">Bot</a>
+                    <a href="{{ url_for('admin.metricas') }}">Métricas</a>
+                    <a href="{{ url_for('admin.conversaciones') }}">Conversaciones</a>
+                {% endif %}
+                <span class="usuario">{{ current_user.email }}</span>
+            {% endif %}
+            <div id="google_translate_element"></div>
+            <button type="button" id="btnTema" class="btn-icon" title="Cambiar tema" onclick="toggleTema()">🌓</button>
+            {% if current_user.is_authenticated %}
+                <a href="{{ url_for('auth.logout') }}" class="logout">Salir</a>
+            {% endif %}
+        </nav>
+    </header>
+
+    <main class="contenedor">
+        {% with messages = get_flashed_messages(with_categories=true) %}
+            {% for cat, msg in messages %}
+                <div class="flash flash-{{ cat }}">{{ msg }}</div>
+            {% endfor %}
+        {% endwith %}
+
+        {% block content %}{% endblock %}
+    </main>
+    {% endblock %}
+
+    <script>
+        function toggleTema() {
+            var actual = document.documentElement.getAttribute('data-theme') || 'dark';
+            var nuevo = actual === 'light' ? 'dark' : 'light';
+            document.documentElement.setAttribute('data-theme', nuevo);
+            localStorage.setItem('jarvis_theme', nuevo);
+        }
+        function googleTranslateElementInit() {
+            new google.translate.TranslateElement({
+                pageLanguage: 'es',
+                includedLanguages: 'es,en,pt,fr,de,it',
+                layout: google.translate.TranslateElement.InlineLayout.SIMPLE,
+                autoDisplay: false
+            }, 'google_translate_element');
+        }
+    </script>
+    <script src="https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit" async></script>
+</body>
+</html>

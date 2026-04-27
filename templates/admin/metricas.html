@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block title %}Métricas — {{ tenant.nombre }}{% endblock %}
+
+{% block content %}
+<h1>Métricas — {{ tenant.nombre }}</h1>
+
+<div class="cards">
+    <div class="card stat">
+        <span class="numero">{{ stats.conversaciones }}</span>
+        <span class="etiqueta">Conversaciones totales</span>
+    </div>
+    <div class="card stat">
+        <span class="numero">{{ '{:,}'.format(stats.prompt_tokens) }}</span>
+        <span class="etiqueta">Tokens de entrada</span>
+    </div>
+    <div class="card stat">
+        <span class="numero">{{ '{:,}'.format(stats.completion_tokens) }}</span>
+        <span class="etiqueta">Tokens de salida</span>
+    </div>
+    <div class="card stat">
+        <span class="numero">${{ '%.4f'|format(stats.costo_usd) }}</span>
+        <span class="etiqueta">Costo estimado (USD)</span>
+    </div>
+</div>
+
+<div class="card">
+    <h2>Últimos 30 días</h2>
+    {% if diarios %}
+        {% set max_tokens = diarios | map(attribute=1) | list + diarios | map(attribute=2) | list %}
+        {% set tope = (max_tokens | max) or 1 %}
+        <div class="grafico">
+            {% for dia, p, c in diarios %}
+                <div class="barra-grupo" title="{{ dia }} — entrada: {{ p }} · salida: {{ c }}">
+                    <div class="barra entrada" style="height: {{ (p / tope * 100) | round(1) }}%"></div>
+                    <div class="barra salida" style="height: {{ (c / tope * 100) | round(1) }}%"></div>
+                    <span class="dia">{{ dia[5:] }}</span>
+                </div>
+            {% endfor %}
+        </div>
+        <div class="leyenda">
+            <span><span class="muestra entrada"></span> Entrada</span>
+            <span><span class="muestra salida"></span> Salida</span>
+        </div>
+    {% else %}
+        <p class="vacio">Aún no hay actividad en los últimos 30 días.</p>
+    {% endif %}
+</div>
+
+<p class="meta">
+    Precios actuales: input ${{ '%.2f'|format(precio_input if precio_input is defined else 0.25) }}/1M ·
+    output ${{ '%.2f'|format(precio_output if precio_output is defined else 2.00) }}/1M.
+    Ajustables en variables de entorno.
+</p>
+{% endblock %}

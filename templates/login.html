@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}Iniciar sesión — DAOP{% endblock %}
+
+{% block content %}
+<div class="card card-login">
+    <h1>DAOP</h1>
+    <p class="subtitle">Panel de control</p>
+    <form method="post">
+        {{ form.hidden_tag() }}
+        <label>{{ form.email.label }}</label>
+        {{ form.email(placeholder="tu@empresa.com") }}
+        {% for e in form.email.errors %}<span class="err">{{ e }}</span>{% endfor %}
+
+        <label>{{ form.password.label }}</label>
+        {{ form.password(placeholder="••••••••") }}
+        {% for e in form.password.errors %}<span class="err">{{ e }}</span>{% endfor %}
+
+        <button type="submit">Entrar</button>
+    </form>
+</div>
+{% endblock %}

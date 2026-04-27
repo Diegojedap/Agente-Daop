@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% block title %}Empresas — Superadmin{% endblock %}
+
+{% block content %}
+<div class="header-row">
+    <h1>Empresas</h1>
+    <a class="btn primary" href="{{ url_for('super.tenant_nuevo') }}">+ Nueva empresa</a>
+</div>
+
+<div class="cards">
+    <div class="card stat">
+        <span class="numero">{{ tenants|length }}</span>
+        <span class="etiqueta">Empresas registradas</span>
+    </div>
+    <div class="card stat">
+        <span class="numero">${{ '%.4f'|format(total_costo) }}</span>
+        <span class="etiqueta">Costo total acumulado (USD)</span>
+    </div>
+</div>
+
+{% if tenants %}
+<table class="tabla">
+    <thead>
+        <tr>
+            <th>Empresa</th>
+            <th>Slug</th>
+            <th>Conversaciones</th>
+            <th>Tokens</th>
+            <th>Costo (USD)</th>
+            <th>Estado</th>
+            <th></th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for t in tenants %}
+        {% set s = stats.get(t.id, {'convs': 0, 'prompt_tokens': 0, 'completion_tokens': 0, 'costo_usd': 0}) %}
+        <tr>
+            <td>
+                {% if t.logo_path %}
+                    <img src="{{ url_for('static', filename=t.logo_path) }}" class="logo-mini" alt="">
+                {% endif %}
+                <strong>{{ t.nombre }}</strong>
+            </td>
+            <td><code>{{ t.slug }}</code></td>
+            <td>{{ s.convs }}</td>
+            <td>{{ '{:,}'.format(s.prompt_tokens + s.completion_tokens) }}</td>
+            <td>${{ '%.4f'|format(s.costo_usd) }}</td>
+            <td>
+                {% if t.activo %}
+                    <span class="badge badge-ok">Activa</span>
+                {% else %}
+                    <span class="badge badge-off">Suspendida</span>
+                {% endif %}
+            </td>
+            <td class="acciones">
+                <a class="btn small" href="{{ url_for('super.tenant_editar', tenant_id=t.id) }}">Editar</a>
+                <a class="btn small ghost" href="{{ url_for('chat.chat', slug=t.slug) }}" target="_blank">Ver chat</a>
+                <form method="post" action="{{ url_for('super.toggle_tenant', tenant_id=t.id) }}" style="display:inline">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <button class="btn small ghost">{{ 'Suspender' if t.activo else 'Activar' }}</button>
+                </form>
+            </td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+{% else %}
+<p class="vacio">No hay empresas todavía. Crea la primera.</p>
+{% endif %}
+{% endblock %}

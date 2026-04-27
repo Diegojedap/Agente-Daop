@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}Conversación #{{ conv.id }} — {{ tenant.nombre }}{% endblock %}
+
+{% block content %}
+<div class="header-row">
+    <h1>Conversación #{{ conv.id }}</h1>
+    <a class="btn ghost" href="{{ url_for('admin.conversaciones') }}">← Volver</a>
+</div>
+<p class="meta">Iniciada {{ conv.created_at.strftime('%Y-%m-%d %H:%M') }} · Actualizada {{ conv.updated_at.strftime('%Y-%m-%d %H:%M') }}</p>
+
+<div class="chat-historial">
+    {% for m in conv.messages %}
+        <div class="mensaje {{ m.role }}">
+            <span class="rol">{{ m.role }}</span>
+            <div class="cuerpo">
+                {% if m.role == 'tool' %}
+                    <code>{{ m.content }}</code>
+                {% else %}
+                    {{ m.content }}
+                {% endif %}
+                {% if m.tool_calls_json %}
+                    <details><summary>Tool calls</summary><pre>{{ m.tool_calls_json }}</pre></details>
+                {% endif %}
+            </div>
+            <span class="hora">{{ m.created_at.strftime('%H:%M:%S') }}</span>
+        </div>
+    {% endfor %}
+</div>
+{% endblock %}

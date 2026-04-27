@@ -1,0 +1,54 @@
+"""Chat público con branding por tenant — la cara que ven los clientes finales."""
+from flask import Blueprint, abort, jsonify, render_template, request
+
+from jarvis import cerebro
+from jarvis.db import Tenant, db
+
+
+def _tenant_por_slug(slug: str) -> Tenant:
+    t = db.session.execute(db.select(Tenant).where(Tenant.slug == slug)).scalar_one_or_none()
+    if not t or not t.activo:
+        abort(404)
+    return t
+
+
+def crear_blueprint() -> Blueprint:
+    bp = Blueprint("chat", __name__, url_prefix="/c")
+
+    @bp.route("/<slug>")
+    def chat(slug):
+        t = _tenant_por_slug(slug)
+        return render_template("chat/chat.html", tenant=t)
+
+    @bp.route("/<slug>/api/instruccion", methods=["POST"])
+    def instruccion(slug):
+        t = _tenant_por_slug(slug)
+        data = request.get_json() or {}
+        texto = (data.get("texto") or "").strip()
+        token = data.get("session") or None
+
+        if not texto:
+            return jsonify({"respuesta": "No escribiste nada."}), 400
+
+        conv = cerebro.obtener_o_crear_conversacion(t, token)
+
+        try:
+            respuesta = cerebro.responder(t, conv, texto)
+        except RuntimeError as e:
+            return jsonify({"respuesta": f"Configuración incompleta: {e}"}), 500
+        except Exception as e:
+            return jsonify({"respuesta": f"Error hablando con GPT: {e}"}), 500
+
+        return jsonify({"respuesta": respuesta, "session": conv.session_token})
+
+    @bp.route("/<slug>/api/reiniciar", methods=["POST"])
+    def reiniciar(slug):
+        t = _tenant_por_slug(slug)
+        data = request.get_json() or {}
+        token = data.get("session")
+        if token:
+            conv = cerebro.obtener_o_crear_conversacion(t, token)
+            cerebro.reiniciar_conversacion(conv)
+        return jsonify({"status": "ok"})
+
+    return bp

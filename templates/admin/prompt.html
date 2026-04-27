@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Bot — {{ tenant.nombre }}{% endblock %}
+
+{% block content %}
+<h1>Configuración del bot</h1>
+<form method="post" class="card">
+    {{ form.hidden_tag() }}
+
+    <label>{{ form.system_prompt.label }} <small>— quién es el bot, cómo se comporta, qué tono usa</small></label>
+    {{ form.system_prompt(rows=8) }}
+
+    <label>{{ form.knowledge_base.label }} <small>— info que debe saber: precios, horarios, procesos, FAQs</small></label>
+    {{ form.knowledge_base(rows=18) }}
+
+    <button class="btn primary" type="submit">Guardar</button>
+</form>
+{% endblock %}

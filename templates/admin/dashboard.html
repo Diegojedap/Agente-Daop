@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block title %}{{ tenant.nombre }} — Panel{% endblock %}
+
+{% block content %}
+<div class="header-row">
+    <h1>
+        {% if tenant.logo_path %}
+            <img src="{{ url_for('static', filename=tenant.logo_path) }}" class="logo-inline" alt="">
+        {% endif %}
+        {{ tenant.nombre }}
+    </h1>
+</div>
+
+<div class="cards">
+    <div class="card stat">
+        <span class="numero">{{ stats.conversaciones }}</span>
+        <span class="etiqueta">Conversaciones</span>
+    </div>
+    <div class="card stat">
+        <span class="numero">{{ '{:,}'.format(stats.total_tokens) }}</span>
+        <span class="etiqueta">Tokens consumidos</span>
+    </div>
+    <div class="card stat">
+        <span class="numero">${{ '%.4f'|format(stats.costo_usd) }}</span>
+        <span class="etiqueta">Costo estimado (USD)</span>
+    </div>
+    <div class="card stat">
+        <span class="numero">{{ 'Activo' if tenant.activo else 'Inactivo' }}</span>
+        <span class="etiqueta">Estado</span>
+    </div>
+</div>
+
+<div class="card">
+    <h2>Tu link público</h2>
+    <p>Comparte este enlace con tus clientes:</p>
+    <p class="link-publico">
+        <a href="{{ url_for('chat.chat', slug=tenant.slug, _external=True) }}" target="_blank">
+            {{ url_for('chat.chat', slug=tenant.slug, _external=True) }}
+        </a>
+    </p>
+</div>
+
+<div class="card">
+    <h2>Acciones rápidas</h2>
+    <a class="btn" href="{{ url_for('admin.branding') }}">Cambiar branding</a>
+    <a class="btn" href="{{ url_for('admin.prompt') }}">Editar bot</a>
+    <a class="btn" href="{{ url_for('admin.metricas') }}">Ver métricas</a>
+    <a class="btn" href="{{ url_for('admin.conversaciones') }}">Conversaciones</a>
+</div>
+{% endblock %}

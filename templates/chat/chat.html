@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ tenant.nombre }}</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    <style>
+        :root {
+            --c-primario: {{ tenant.color_primario }};
+            --c-secundario: {{ tenant.color_secundario }};
+        }
+    </style>
+    <script>
+        (function() {
+            var t = localStorage.getItem('jarvis_theme') || 'dark';
+            document.documentElement.setAttribute('data-theme', t);
+        })();
+    </script>
+</head>
+<body class="chat-publico">
+    <div class="contenedor">
+        <div class="chat-toolbar">
+            <div id="google_translate_element"></div>
+            <button type="button" class="btn-icon" title="Cambiar tema" onclick="toggleTema()">🌓</button>
+        </div>
+        <h1 style="color: var(--c-primario)">
+            {% if tenant.logo_path %}
+                <img src="{{ url_for('static', filename=tenant.logo_path) }}" class="logo-publico" alt="">
+            {% endif %}
+            {{ tenant.nombre }}
+        </h1>
+
+        <div class="chat" id="chat">
+            <div class="mensaje jarvis">{{ tenant.bienvenida }}</div>
+        </div>
+
+        <form id="formulario">
+            <button type="button" id="btnMic" title="Hablar">🎤</button>
+            <input type="text" id="instruccion" placeholder="Escribe tu mensaje..." autofocus>
+            <button type="submit" style="background: var(--c-primario)">Enviar</button>
+        </form>
+
+        <div class="opciones">
+            <label>
+                <input type="checkbox" id="ttsActivo">
+                Voz del bot
+            </label>
+            <button type="button" id="btnReiniciar" class="ghost">Nueva conversación</button>
+        </div>
+    </div>
+
+    <script>
+        function toggleTema() {
+            var actual = document.documentElement.getAttribute('data-theme') || 'dark';
+            var nuevo = actual === 'light' ? 'dark' : 'light';
+            document.documentElement.setAttribute('data-theme', nuevo);
+            localStorage.setItem('jarvis_theme', nuevo);
+        }
+        function googleTranslateElementInit() {
+            new google.translate.TranslateElement({
+                pageLanguage: 'es',
+                includedLanguages: 'es,en,pt,fr,de,it',
+                layout: google.translate.TranslateElement.InlineLayout.SIMPLE,
+                autoDisplay: false
+            }, 'google_translate_element');
+        }
+    </script>
+    <script src="https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit" async></script>
+
+    <script>
+        const SLUG = {{ tenant.slug | tojson }};
+        const BIENVENIDA = {{ tenant.bienvenida | tojson }};
+        const chat = document.getElementById("chat");
+        const form = document.getElementById("formulario");
+        const input = document.getElementById("instruccion");
+        const btnMic = document.getElementById("btnMic");
+        const btnReiniciar = document.getElementById("btnReiniciar");
+        const ttsActivo = document.getElementById("ttsActivo");
+
+        const STORAGE_KEY = "jarvis_session_" + SLUG;
+        let sessionToken = localStorage.getItem(STORAGE_KEY) || null;
+
+        form.addEventListener("submit", async (e) => {
+            e.preventDefault();
+            await enviar(input.value.trim());
+        });
+
+        btnReiniciar.addEventListener("click", async () => {
+            if (sessionToken) {
+                await fetch(`/c/${SLUG}/api/reiniciar`, {
+                    method: "POST",
+                    headers: {"Content-Type": "application/json"},
+                    body: JSON.stringify({session: sessionToken})
+                });
+            }
+            localStorage.removeItem(STORAGE_KEY);
+            sessionToken = null;
+            chat.innerHTML = "";
+            agregarMensaje("jarvis", BIENVENIDA);
+        });
+
+        async function enviar(texto) {
+            if (!texto) return;
+            agregarMensaje("tu", texto);
+            input.value = "";
+
+            const res = await fetch(`/c/${SLUG}/api/instruccion`, {
+                method: "POST",
+                headers: {"Content-Type": "application/json"},
+                body: JSON.stringify({texto, session: sessionToken})
+            });
+            const data = await res.json();
+            if (data.session) {
+                sessionToken = data.session;
+                localStorage.setItem(STORAGE_KEY, sessionToken);
+            }
+            agregarMensaje("jarvis", data.respuesta);
+            hablar(data.respuesta);
+        }
+
+        function agregarMensaje(quien, texto) {
+            const div = document.createElement("div");
+            div.className = "mensaje " + quien;
+            div.textContent = texto;
+            chat.appendChild(div);
+            chat.scrollTop = chat.scrollHeight;
+        }
+
+        // ---- STT ----
+        const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+        let escuchando = false, recognition = null;
+        if (SR) {
+            recognition = new SR();
+            recognition.lang = "es-ES";
+            recognition.continuous = false;
+            recognition.interimResults = false;
+            recognition.onresult = (e) => enviar(e.results[0][0].transcript);
+            recognition.onend = () => { escuchando = false; btnMic.classList.remove("activo"); };
+            recognition.onerror = () => { escuchando = false; btnMic.classList.remove("activo"); };
+            btnMic.addEventListener("click", () => {
+                if (escuchando) { recognition.stop(); return; }
+                speechSynthesis.cancel();
+                escuchando = true;
+                btnMic.classList.add("activo");
+                recognition.start();
+            });
+        } else {
+            btnMic.disabled = true;
+            btnMic.title = "Tu navegador no soporta voz (usa Chrome/Edge)";
+        }
+
+        // ---- TTS ----
+        let vozEs = null;
+        function elegirVoz() {
+            const voces = speechSynthesis.getVoices();
+            vozEs = voces.find(v => v.lang.startsWith("es")) || voces[0] || null;
+        }
+        speechSynthesis.onvoiceschanged = elegirVoz;
+        elegirVoz();
+        function hablar(texto) {
+            if (!ttsActivo.checked || !texto) return;
+            speechSynthesis.cancel();
+            const u = new SpeechSynthesisUtterance(texto);
+            u.lang = "es-ES";
+            if (vozEs) u.voice = vozEs;
+            u.rate = 1.05;
+            speechSynthesis.speak(u);
+        }
+    </script>
+</body>
+</html>

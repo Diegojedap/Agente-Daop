@@ -1,0 +1,88 @@
+{% extends "base.html" %}
+{% block title %}{{ 'Editar' if tenant else 'Nueva' }} empresa{% endblock %}
+
+{% block content %}
+<div class="header-row">
+    <h1>{{ 'Editar empresa: ' + tenant.nombre if tenant else 'Nueva empresa' }}</h1>
+    <a class="btn ghost" href="{{ url_for('super.dashboard') }}">← Volver</a>
+</div>
+
+{% if tenant %}
+<p class="link-publico">
+    Link público:
+    <a href="{{ url_for('chat.chat', slug=tenant.slug, _external=True) }}" target="_blank">
+        {{ url_for('chat.chat', slug=tenant.slug, _external=True) }}
+    </a>
+</p>
+{% endif %}
+
+<form method="post" class="card">
+    {{ form.hidden_tag() }}
+    <input type="hidden" name="accion" value="guardar">
+
+    <div class="grid-2">
+        <div>
+            <label>{{ form.nombre.label }}</label>
+            {{ form.nombre() }}
+        </div>
+        <div>
+            <label>{{ form.slug.label }} <small>(se autogenera si lo dejas vacío)</small></label>
+            {{ form.slug() }}
+        </div>
+        <div>
+            <label>{{ form.color_primario.label }}</label>
+            {{ form.color_primario(type="color") }}
+        </div>
+        <div>
+            <label>{{ form.color_secundario.label }}</label>
+            {{ form.color_secundario(type="color") }}
+        </div>
+    </div>
+
+    <label>{{ form.bienvenida.label }}</label>
+    {{ form.bienvenida() }}
+
+    <label>{{ form.system_prompt.label }} <small>— instrucciones del bot, su personalidad y reglas</small></label>
+    {{ form.system_prompt(rows=8) }}
+
+    <label>{{ form.knowledge_base.label }} <small>— info de la empresa que el bot debe saber (precios, horarios, FAQs, procesos)</small></label>
+    {{ form.knowledge_base(rows=10) }}
+
+    <label class="checkbox">
+        {{ form.activo() }} {{ form.activo.label.text }}
+    </label>
+
+    <button class="btn primary" type="submit">Guardar</button>
+</form>
+
+{% if tenant %}
+<div class="card">
+    <h2>Administradores de esta empresa</h2>
+    {% if tenant.admins %}
+    <ul class="lista">
+        {% for a in tenant.admins %}
+            <li>{{ a.email }}</li>
+        {% endfor %}
+    </ul>
+    {% else %}
+    <p class="vacio">Aún no hay admins.</p>
+    {% endif %}
+
+    <h3>Crear admin</h3>
+    <form method="post" action="{{ url_for('super.crear_admin', tenant_id=tenant.id) }}">
+        {{ admin_form.hidden_tag() }}
+        <div class="grid-2">
+            <div>
+                <label>Email</label>
+                {{ admin_form.email() }}
+            </div>
+            <div>
+                <label>Contraseña</label>
+                {{ admin_form.password() }}
+            </div>
+        </div>
+        <button class="btn" type="submit">Crear admin</button>
+    </form>
+</div>
+{% endif %}
+{% endblock %}
