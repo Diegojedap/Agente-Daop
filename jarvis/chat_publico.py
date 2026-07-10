@@ -12,8 +12,11 @@ def _tenant_por_slug(slug: str) -> Tenant:
     return t
 
 
-def crear_blueprint() -> Blueprint:
+def crear_blueprint(limiter=None) -> Blueprint:
     bp = Blueprint("chat", __name__, url_prefix="/c")
+
+    # Rate limiting por IP en el endpoint de chat (si se pasa un limiter).
+    aplicar_limite = limiter.limit("20 per minute") if limiter else (lambda f: f)
 
     @bp.route("/<slug>")
     def chat(slug):
@@ -21,6 +24,7 @@ def crear_blueprint() -> Blueprint:
         return render_template("chat/chat.html", tenant=t)
 
     @bp.route("/<slug>/api/instruccion", methods=["POST"])
+    @aplicar_limite
     def instruccion(slug):
         t = _tenant_por_slug(slug)
         data = request.get_json() or {}

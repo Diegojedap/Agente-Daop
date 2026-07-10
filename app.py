@@ -6,10 +6,22 @@ import os
 import sys
 
 from dotenv import load_dotenv
-from flask import Flask, redirect, url_for
+from flask import Flask, jsonify, redirect, url_for
+from flask_limiter import Limiter
+from flask_limiter.util import get_remote_address
 from flask_wtf.csrf import CSRFProtect
+from werkzeug.middleware.proxy_fix import ProxyFix
 
 load_dotenv()
+
+# Valores por defecto que NO deben usarse en producción.
+DEFAULT_SECRET_KEY = "cambiar-esto-en-produccion"
+DEFAULT_SUPERADMIN_PASSWORD = "daop1234"
+
+
+def es_debug() -> bool:
+    """Modo desarrollo: solo si FLASK_DEBUG=1. Cualquier otra cosa se trata como producción."""
+    return os.getenv("FLASK_DEBUG") == "1"
 
 
 def crear_app() -> Flask:
@@ -17,12 +29,25 @@ def crear_app() -> Flask:
     from jarvis.db import db, migrar_schema
 
     app = Flask(__name__)
-    app.config["SECRET_KEY"] = os.getenv("FLASK_SECRET_KEY", "cambiar-esto-en-produccion")
+
+    # --- Secret key: en producción no se permite arrancar sin una clave real ---
+    secret = os.getenv("FLASK_SECRET_KEY")
+    if not es_debug() and (not secret or secret == DEFAULT_SECRET_KEY):
+        raise RuntimeError(
+            "FLASK_SECRET_KEY no está definida o es el valor por defecto. "
+            "Configura una clave aleatoria y larga para producción "
+            "(o usa FLASK_DEBUG=1 para desarrollo local)."
+        )
+    app.config["SECRET_KEY"] = secret or DEFAULT_SECRET_KEY
+
     app.config["SQLALCHEMY_DATABASE_URI"] = os.getenv(
         "DATABASE_URL", "sqlite:///jarvis.db"
     )
     app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
     app.config["MAX_CONTENT_LENGTH"] = 2 * 1024 * 1024  # 2 MB para uploads
+
+    # Detrás del proxy de Render: leer la IP real del cliente (X-Forwarded-For).
+    app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
 
     # Carpeta para uploads de logos
     uploads_dir = os.path.join(app.static_folder, "uploads", "logos")
@@ -32,8 +57,26 @@ def crear_app() -> Flask:
     auth.login_manager.init_app(app)
     csrf = CSRFProtect(app)
 
-    chat_bp = chat_publico.crear_blueprint()
+    # Rate limiting por IP. El chat público es el endpoint caro/expuesto.
+    limiter = Limiter(
+        key_func=get_remote_address,
+        app=app,
+        default_limits=[],
+        storage_uri="memory://",
+    )
+
+    chat_bp = chat_publico.crear_blueprint(limiter)
     csrf.exempt(chat_bp)  # chat público es API JSON sin sesión Flask
+
+    @app.errorhandler(429)
+    def _demasiadas_solicitudes(e):
+        return (
+            jsonify({
+                "error": "rate_limited",
+                "respuesta": "Demasiadas solicitudes. Espera un momento e intenta de nuevo.",
+            }),
+            429,
+        )
 
     app.register_blueprint(auth.crear_blueprint())
     app.register_blueprint(super_panel.crear_blueprint())
@@ -57,11 +100,25 @@ def bootstrap(app: Flask):
     """Crea las tablas y un superadmin inicial si no existe."""
     from jarvis.db import User, db
 
+    email = os.getenv("SUPERADMIN_EMAIL", "admin@daop.local")
+    password = os.getenv("SUPERADMIN_PASSWORD")
+
+    # En producción no se permite el superadmin con la contraseña por defecto.
+    if not password or password == DEFAULT_SUPERADMIN_PASSWORD:
+        if es_debug():
+            password = password or DEFAULT_SUPERADMIN_PASSWORD
+            print(
+                "[bootstrap] ADVERTENCIA: usando contraseña de desarrollo. "
+                "Define SUPERADMIN_PASSWORD antes de producción."
+            )
+        else:
+            raise SystemExit(
+                "Bootstrap abortado: define SUPERADMIN_PASSWORD (y que no sea "
+                f"'{DEFAULT_SUPERADMIN_PASSWORD}') antes de crear el superadmin en producción."
+            )
+
     with app.app_context():
         db.create_all()
-
-        email = os.getenv("SUPERADMIN_EMAIL", "admin@daop.local")
-        password = os.getenv("SUPERADMIN_PASSWORD", "daop1234")
 
         existente = db.session.execute(
             db.select(User).where(User.email == email)
@@ -86,4 +143,4 @@ if __name__ == "__main__":
     if "--bootstrap" in sys.argv:
         bootstrap(app)
     else:
-        app.run(debug=True, host="0.0.0.0", port=5000)
+        app.run(debug=es_debug(), host="0.0.0.0", port=int(os.getenv("PORT", "5000")))

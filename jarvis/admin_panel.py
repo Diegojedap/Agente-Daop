@@ -20,8 +20,8 @@ class BrandingForm(FlaskForm):
     color_secundario = StringField("Color secundario", validators=[DataRequired()])
     bienvenida = StringField("Mensaje de bienvenida", validators=[Length(max=500)])
     logo = FileField(
-        "Logo (PNG, JPG, SVG, WEBP, máx 2MB)",
-        validators=[FileAllowed(["png", "jpg", "jpeg", "webp", "svg", "gif"], "Solo imágenes.")],
+        "Logo (PNG, JPG, WEBP, GIF, máx 2MB)",
+        validators=[FileAllowed(["png", "jpg", "jpeg", "webp", "gif"], "Solo imágenes.")],
     )
     quitar_logo = SubmitField("Quitar logo")
 
