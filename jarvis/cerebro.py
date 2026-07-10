@@ -5,6 +5,7 @@ y se persiste en la DB. Las herramientas del PC sólo se exponen si el tenant la
 (por ahora se exponen siempre — control fino vendrá después)."""
 import json
 import os
+from datetime import datetime
 from typing import List
 
 from openai import OpenAI
@@ -15,6 +16,10 @@ from jarvis.db import Conversation, Message, Tenant, db
 MODEL = "gpt-5-mini"
 MAX_TOOL_TURNS = 6
 MAX_HISTORIAL = 60  # mensajes que enviamos al modelo (no afecta lo guardado)
+
+# Tope diario de mensajes por tenant en el chat público (protección de presupuesto).
+# Se usa cuando el tenant no define su propio daily_msg_cap.
+DAILY_MSG_CAP_DEFAULT = int(os.getenv("DAOP_DAILY_MSG_CAP", "200"))
 
 # Precios USD por 1M tokens. Ajusta según tarifa real en https://openai.com/api/pricing/
 # Defaults pensados para gpt-5-mini (revisar antes de facturar a clientes).
@@ -67,6 +72,31 @@ def _system_prompt(tenant: Tenant) -> str:
             + tenant.knowledge_base
         )
     return base
+
+
+def cap_diario(tenant: Tenant) -> int:
+    """Tope diario efectivo del tenant (su valor propio o el default de entorno)."""
+    return tenant.daily_msg_cap if tenant.daily_msg_cap is not None else DAILY_MSG_CAP_DEFAULT
+
+
+def dentro_de_presupuesto(tenant: Tenant) -> bool:
+    """Verifica y consume el cupo diario de mensajes del tenant (reseteo por día UTC).
+
+    Si hay cupo disponible incrementa el contador y devuelve True.
+    Si ya se alcanzó el tope, NO incrementa y devuelve False (el llamador responde 429).
+    """
+    hoy = datetime.utcnow().date()
+    if tenant.msg_count_date != hoy:
+        tenant.msg_count_today = 0
+        tenant.msg_count_date = hoy
+
+    if (tenant.msg_count_today or 0) >= cap_diario(tenant):
+        db.session.commit()  # persistir el reset de fecha si lo hubo
+        return False
+
+    tenant.msg_count_today = (tenant.msg_count_today or 0) + 1
+    db.session.commit()
+    return True
 
 
 def obtener_o_crear_conversacion(tenant: Tenant, session_token: str | None) -> Conversation:

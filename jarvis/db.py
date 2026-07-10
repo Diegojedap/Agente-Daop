@@ -55,6 +55,13 @@ class Tenant(db.Model):
     knowledge_base = db.Column(db.Text, default="")
     bienvenida = db.Column(db.String(500), default="¡Hola! ¿En qué puedo ayudarte?")
     activo = db.Column(db.Boolean, default=True, nullable=False)
+
+    # Tope de presupuesto: mensajes/día del chat público (reseteo por día UTC).
+    # Si daily_msg_cap es NULL se usa el default de entorno (DAOP_DAILY_MSG_CAP).
+    daily_msg_cap = db.Column(db.Integer, nullable=True)
+    msg_count_today = db.Column(db.Integer, default=0, nullable=False)
+    msg_count_date = db.Column(db.Date, nullable=True)
+
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
 
     admins = db.relationship(
@@ -116,6 +123,9 @@ def migrar_schema():
         ],
         "tenants": [
             ("logo_path", "VARCHAR(255)"),  # ya existe, pero por si acaso
+            ("daily_msg_cap", "INTEGER"),
+            ("msg_count_today", "INTEGER DEFAULT 0"),
+            ("msg_count_date", "DATE"),
         ],
     }
     with db.engine.connect() as conn:

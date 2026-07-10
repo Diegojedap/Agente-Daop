@@ -30,6 +30,14 @@ def crear_blueprint() -> Blueprint:
         if not texto:
             return jsonify({"respuesta": "No escribiste nada."}), 400
 
+        # Tope de presupuesto: se verifica ANTES de llamar a GPT para no quemar tokens.
+        if not cerebro.dentro_de_presupuesto(t):
+            return jsonify({
+                "error": "limite_diario",
+                "respuesta": "Este asistente alcanzó su límite de mensajes por hoy. "
+                             "Vuelve a intentarlo mañana.",
+            }), 429
+
         conv = cerebro.obtener_o_crear_conversacion(t, token)
 
         try:
