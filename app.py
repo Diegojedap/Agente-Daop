@@ -25,7 +25,7 @@ def es_debug() -> bool:
 
 
 def crear_app() -> Flask:
-    from jarvis import admin_panel, auth, chat_publico, core_cliente, super_panel
+    from jarvis import admin_panel, auth, chat_publico, core_cliente, panel_api, super_panel
     from jarvis.db import db, migrar_schema, opciones_engine, url_bd
 
     app = Flask(__name__)
@@ -42,6 +42,8 @@ def crear_app() -> Flask:
 
     # Integración con DAOP Core (opcional): falla al arrancar si está mal configurada
     core_cliente.validar_config(es_debug())
+    # Resumen para el panel de dirección de Core (opcional)
+    panel_api.validar_config(es_debug())
 
     # SQLite solo para desarrollo; en producción PostgreSQL (DATABASE_URL)
     app.config["SQLALCHEMY_DATABASE_URI"] = url_bd(os.getenv("DATABASE_URL"))
@@ -99,6 +101,7 @@ def crear_app() -> Flask:
     app.register_blueprint(super_panel.crear_blueprint())
     app.register_blueprint(admin_panel.crear_blueprint())
     app.register_blueprint(chat_bp)
+    app.register_blueprint(panel_api.crear_blueprint(limiter))
 
     with app.app_context():
         try:
