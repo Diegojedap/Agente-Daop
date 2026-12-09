@@ -23,7 +23,8 @@ jarvis/
 │   ├── herramientas.py          → Herramientas seguras para el modelo (hoy ninguna)
 │   ├── cerebro.py               → GPT + tool use, multi-tenant, persistencia, tope diario
 │   ├── db.py                    → Modelos SQLAlchemy
-│   ├── auth.py                  → Login + decoradores de rol
+│   ├── auth.py                  → Login (local o DAOP Core) + decoradores de rol
+│   ├── core_cliente.py          → Cliente HTTP de DAOP Core (cuentas, tenant, cuota de IA)
 │   ├── super_panel.py           → Blueprint del superadmin
 │   ├── admin_panel.py           → Blueprint del admin de empresa
 │   └── chat_publico.py          → Blueprint del chat público
@@ -72,6 +73,33 @@ pip install -r requirements-dev.txt
 pytest
 ```
 
+## Integración con DAOP Core
+
+Opcional: se activa con `DAOP_CORE_URL` (variables en `.env.example`). Requiere DAOP Core ≥ 1.4.0.
+
+| Qué | Sin Core | Con Core |
+|---|---|---|
+| Login del panel | usuarios locales (`users`) | cuenta de Core: SUPER_ADMIN → superadmin; PROPIETARIO, SOCIO, ADMIN_EMPRESA, ADMIN_GENERAL → admin de su empresa |
+| Administradores | los crea el superadmin | se invitan en Core (`POST /usuarios`) |
+| Empresa del chat | `tenants.activo` | además: vinculada a un tenant de Core (`core_tenant_id`) activo cuyo plan incluye el módulo `DAOP_CORE_MODULO` |
+| Presupuesto de IA | tope diario de mensajes | cuota mensual de tokens del plan (`/servicios/.../quotas/check` antes y `/consume` después de cada llamada al modelo); el tope diario queda como freno anti-abuso |
+| Autorización de datos (Ley 1581) | — | si Core la marca pendiente, el panel pide aceptarla y la registra en Core |
+
+Puesta en marcha:
+
+1. En Core: crea el módulo (`POST /modulos` con `codigo: agente`), inclúyelo en los planes que lo vendan y añade `agente:<clave>` a `SERVICE_API_KEYS`.
+2. En el Agente: `DAOP_CORE_URL` (https) y `DAOP_CORE_SERVICE_KEY=<clave>`.
+3. Entra con un SUPER_ADMIN de Core y, en cada empresa, rellena **ID del tenant en DAOP Core**.
+
+Detalles:
+
+- La sesión guarda los tokens de Core (cookie firmada, `HttpOnly`) y se revalida contra Core cada `DAOP_CORE_REVALIDAR` s (60): usuario desactivado, empresa suspendida o autorización revocada cierran el acceso. El access caducado se renueva con el refresh rotativo; `Salir` revoca el refresh en Core.
+- Si Core no responde, el chat devuelve `503` (no se llama al modelo sin poder controlar la cuota) y el panel pide volver a entrar.
+- Un consumo que no se pudo reportar a Core queda en el log (`Consumo NO registrado`) para conciliarlo.
+- Todo el login pasa por la IP del Agente: el límite de Core por IP (`RATE_LIMIT_LOGIN_IP`, 20/min) es compartido por todos los administradores. El Agente limita además por IP real (10/min).
+- La clave de servicio vale para cualquier tenant: solo en el servidor, nunca en el navegador.
+- Los visitantes del chat no son usuarios de Core: sus conversaciones siguen en la BD del Agente.
+
 ## Seguridad
 
 - El chat `/c/<slug>` es **público** y el texto del visitante puede manipular al modelo
@@ -97,8 +125,8 @@ pytest
 
 - [ ] Subir logo de cada empresa (upload de imagen)
 - [ ] WhatsApp Business por tenant
-- [ ] Métricas: tokens consumidos, costo por tenant
-- [ ] Facturación / planes
+- [x] Métricas: tokens consumidos, costo por tenant
+- [x] Facturación / planes (vía DAOP Core)
 - [ ] RAG real (embeddings) para bases de conocimiento grandes
 - [ ] Tools por tenant (qué herramientas puede usar el bot de cada empresa)
 - [ ] Despliegue: Render / Railway + Postgres

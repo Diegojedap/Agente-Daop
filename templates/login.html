@@ -5,6 +5,7 @@
 <div class="card card-login">
     <h1>DAOP</h1>
     <p class="subtitle">Panel de control</p>
+    {% if integrado %}<p class="subtitle"><small>Entra con tu cuenta de DAOP Core.</small></p>{% endif %}
     <form method="post">
         {{ form.hidden_tag() }}
         <label>{{ form.email.label }}</label>

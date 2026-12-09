@@ -56,6 +56,10 @@ class Tenant(db.Model):
     bienvenida = db.Column(db.String(500), default="¡Hola! ¿En qué puedo ayudarte?")
     activo = db.Column(db.Boolean, default=True, nullable=False)
 
+    # Modo integrado con DAOP Core: UUID del tenant de Core al que pertenece esta
+    # empresa (sus administradores, plan, módulo y cuota de IA vienen de Core).
+    core_tenant_id = db.Column(db.String(36), unique=True, nullable=True, index=True)
+
     # Tope de presupuesto: mensajes/día del chat público (reseteo por día UTC).
     # Si daily_msg_cap es NULL se usa el default de entorno (DAOP_DAILY_MSG_CAP).
     daily_msg_cap = db.Column(db.Integer, nullable=True)
@@ -126,6 +130,7 @@ def migrar_schema():
             ("daily_msg_cap", "INTEGER"),
             ("msg_count_today", "INTEGER DEFAULT 0"),
             ("msg_count_date", "DATE"),
+            ("core_tenant_id", "VARCHAR(36)"),
         ],
     }
     with db.engine.connect() as conn:
@@ -138,3 +143,9 @@ def migrar_schema():
                         conn.commit()
                     except Exception as e:
                         print(f"[migrar_schema] no se pudo agregar {tabla}.{nombre}: {e}")
+        # Vínculo con DAOP Core: un tenant de Core corresponde a una sola empresa
+        conn.exec_driver_sql(
+            "CREATE UNIQUE INDEX IF NOT EXISTS ix_tenants_core_tenant_id "
+            "ON tenants (core_tenant_id)"
+        )
+        conn.commit()

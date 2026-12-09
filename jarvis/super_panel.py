@@ -6,6 +6,7 @@ from flask_wtf import FlaskForm
 from wtforms import BooleanField, PasswordField, StringField, TextAreaField
 from wtforms.validators import DataRequired, Length, Optional, Regexp
 
+from jarvis import core_cliente as core
 from jarvis.auth import super_required
 from jarvis.cerebro import calcular_costo_usd
 from jarvis.db import Conversation, Message, Tenant, User, db
@@ -35,6 +36,16 @@ class TenantForm(FlaskForm):
     system_prompt = TextAreaField("Prompt del bot", validators=[DataRequired()])
     knowledge_base = TextAreaField("Base de conocimiento")
     activo = BooleanField("Activo", default=True)
+    core_tenant_id = StringField(
+        "ID del tenant en DAOP Core",
+        validators=[
+            Optional(),
+            Regexp(
+                r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+                message="Debe ser el UUID del tenant en Core.",
+            ),
+        ],
+    )
 
 
 class AdminForm(FlaskForm):
@@ -45,6 +56,17 @@ class AdminForm(FlaskForm):
     password = PasswordField(
         "Contraseña (mínimo 10 caracteres)", validators=[DataRequired(), Length(min=10, max=128)]
     )
+
+
+def _core_id(form: "TenantForm") -> str | None:
+    valor = (form.core_tenant_id.data or "").strip().lower()
+    return valor or None
+
+
+def _core_id_en_uso(core_id: str) -> bool:
+    return db.session.execute(
+        db.select(Tenant).where(Tenant.core_tenant_id == core_id)
+    ).scalar_one_or_none() is not None
 
 
 def crear_blueprint() -> Blueprint:
@@ -86,8 +108,11 @@ def crear_blueprint() -> Blueprint:
         form = TenantForm()
         if form.validate_on_submit():
             slug = form.slug.data or _slugify(form.nombre.data)
+            core_id = _core_id(form)
             if db.session.execute(db.select(Tenant).where(Tenant.slug == slug)).scalar_one_or_none():
                 flash("Ese slug ya existe.", "error")
+            elif core_id and _core_id_en_uso(core_id):
+                flash("Ese tenant de Core ya está vinculado a otra empresa.", "error")
             else:
                 t = Tenant(
                     slug=slug,
@@ -98,6 +123,7 @@ def crear_blueprint() -> Blueprint:
                     system_prompt=form.system_prompt.data,
                     knowledge_base=form.knowledge_base.data or "",
                     activo=form.activo.data,
+                    core_tenant_id=core_id,
                 )
                 db.session.add(t)
                 db.session.commit()
@@ -123,6 +149,11 @@ def crear_blueprint() -> Blueprint:
             t.bienvenida = form.bienvenida.data
             t.system_prompt = form.system_prompt.data
             t.knowledge_base = form.knowledge_base.data
+            core_id = _core_id(form)
+            if core_id and core_id != t.core_tenant_id and _core_id_en_uso(core_id):
+                flash("Ese tenant de Core ya está vinculado a otra empresa.", "error")
+                return render_template("super/tenant_form.html", form=form, tenant=t, admin_form=admin_form)
+            t.core_tenant_id = core_id
             t.activo = form.activo.data
             db.session.commit()
             flash("Cambios guardados.", "ok")
@@ -133,6 +164,10 @@ def crear_blueprint() -> Blueprint:
     @super_required
     def crear_admin(tenant_id):
         t = db.get_or_404(Tenant, tenant_id)
+        if core.integrado():
+            # Las cuentas viven en DAOP Core: los admins se invitan allí
+            flash("Con DAOP Core los administradores se gestionan en Core.", "error")
+            return redirect(url_for("super.tenant_editar", tenant_id=t.id))
         form = AdminForm()
         if form.validate_on_submit():
             email = form.email.data.lower().strip()

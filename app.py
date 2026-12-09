@@ -25,7 +25,7 @@ def es_debug() -> bool:
 
 
 def crear_app() -> Flask:
-    from jarvis import admin_panel, auth, chat_publico, super_panel
+    from jarvis import admin_panel, auth, chat_publico, core_cliente, super_panel
     from jarvis.db import db, migrar_schema
 
     app = Flask(__name__)
@@ -39,6 +39,9 @@ def crear_app() -> Flask:
             "(o usa FLASK_DEBUG=1 para desarrollo local)."
         )
     app.config["SECRET_KEY"] = secret or DEFAULT_SECRET_KEY
+
+    # Integración con DAOP Core (opcional): falla al arrancar si está mal configurada
+    core_cliente.validar_config(es_debug())
 
     app.config["SQLALCHEMY_DATABASE_URI"] = os.getenv(
         "DATABASE_URL", "sqlite:///jarvis.db"
@@ -101,7 +104,10 @@ def crear_app() -> Flask:
     @app.context_processor
     def _politica():
         # Enlace a la política de tratamiento de datos (Ley 1581) en el chat público
-        return {"politica_url": os.getenv("DAOP_POLITICA_URL", "")}
+        return {
+            "politica_url": os.getenv("DAOP_POLITICA_URL", ""),
+            "integrado": core_cliente.integrado(),
+        }
 
     @app.route("/")
     def home():

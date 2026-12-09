@@ -12,7 +12,7 @@ a cualquier visitante."""
 import json
 import os
 from datetime import datetime
-from typing import List
+from typing import Callable, List
 
 from openai import OpenAI
 
@@ -164,8 +164,17 @@ def _historial_para_modelo(conv: Conversation, system: str) -> List[dict]:
     return msgs
 
 
-def responder(tenant: Tenant, conv: Conversation, texto_usuario: str) -> str:
-    """Procesa un mensaje del usuario para un tenant y devuelve la respuesta."""
+def responder(
+    tenant: Tenant,
+    conv: Conversation,
+    texto_usuario: str,
+    al_consumir: Callable[[int, int], None] | None = None,
+) -> str:
+    """Procesa un mensaje del usuario para un tenant y devuelve la respuesta.
+
+    ``al_consumir(prompt_tokens, completion_tokens)`` se llama tras CADA llamada al
+    modelo (p. ej. para reportar el consumo a DAOP Core), aunque un paso posterior falle.
+    """
     client = _get_client()
 
     db.session.add(Message(conversation_id=conv.id, role="user", content=texto_usuario))
@@ -205,6 +214,11 @@ def responder(tenant: Tenant, conv: Conversation, texto_usuario: str) -> str:
             )
         )
         db.session.commit()
+        if al_consumir and usage:
+            al_consumir(
+                getattr(usage, "prompt_tokens", 0) or 0,
+                getattr(usage, "completion_tokens", 0) or 0,
+            )
 
         if not msg.tool_calls:
             respuesta_final = (msg.content or "").strip()

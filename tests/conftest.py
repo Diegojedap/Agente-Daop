@@ -24,6 +24,16 @@ from jarvis.db import Tenant, User, db  # noqa: E402
 PASSWORD = "Password-Segura-123"
 
 
+@flask_app.teardown_request
+def _olvidar_usuario(_exc):
+    # La fixture ``app`` mantiene abierto un único contexto de aplicación, así que ``g``
+    # (donde Flask-Login guarda el usuario) se compartiría entre peticiones. En
+    # producción cada petición tiene su propio contexto: se imita aquí.
+    from flask import g
+
+    g.pop("_login_user", None)
+
+
 class ClienteFalso:
     """Imita client.chat.completions.create y guarda cada petición."""
 
