@@ -11,7 +11,9 @@ import pytest
 _TMP = Path(tempfile.mkdtemp(prefix="daop-agente-tests-"))
 os.environ.update({
     "FLASK_SECRET_KEY": "clave-de-tests-" + "x" * 40,
-    "DATABASE_URL": f"sqlite:///{(_TMP / 'test.db').as_posix()}",
+    # SQLite temporal por defecto; TEST_DATABASE_URL=postgresql://… prueba contra PostgreSQL
+    "DATABASE_URL": os.environ.get("TEST_DATABASE_URL")
+    or f"sqlite:///{(_TMP / 'test.db').as_posix()}",
     "DAOP_DAILY_MSG_CAP": "200",
 })
 os.environ.pop("FLASK_DEBUG", None)
