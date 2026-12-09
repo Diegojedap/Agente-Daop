@@ -25,6 +25,7 @@ jarvis/
 │   ├── db.py                    → Modelos SQLAlchemy
 │   ├── auth.py                  → Login (local o DAOP Core) + decoradores de rol
 │   ├── core_cliente.py          → Cliente HTTP de DAOP Core (cuentas, tenant, cuota de IA)
+│   ├── panel_api.py             → Resumen agregado para el panel de dirección de Core
 │   ├── super_panel.py           → Blueprint del superadmin
 │   ├── admin_panel.py           → Blueprint del admin de empresa
 │   └── chat_publico.py          → Blueprint del chat público
@@ -136,6 +137,16 @@ Detalles:
 - Todo el login pasa por la IP del Agente: el límite de Core por IP (`RATE_LIMIT_LOGIN_IP`, 20/min) es compartido por todos los administradores. El Agente limita además por IP real (10/min).
 - La clave de servicio vale para cualquier tenant: solo en el servidor, nunca en el navegador.
 - Los visitantes del chat no son usuarios de Core: sus conversaciones siguen en la BD del Agente.
+
+### Panel de dirección de Core
+
+El panel `/panel` de Core (≥ 1.5.0) muestra la actividad del Agente. Core consulta `GET /api/panel/resumen?dias=7|30|90` con la cabecera `X-Panel-Key`:
+
+1. Genera una clave aleatoria de al menos 32 caracteres.
+2. En el Agente: `DAOP_PANEL_KEY=<clave>`.
+3. En Core: `AGENTE_URL=<url del Agente>` y `AGENTE_PANEL_KEY=<la misma clave>`.
+
+Devuelve solo conteos (conversaciones, mensajes de visitantes, tokens, costo, empresas activas y con actividad) y el top 5 de empresas por conversaciones; nunca mensajes ni sesiones. Sin `DAOP_PANEL_KEY` el endpoint responde `404`; con una clave incorrecta, `401`. Límite: 30 peticiones por minuto.
 
 ## Seguridad
 
