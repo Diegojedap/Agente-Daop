@@ -46,6 +46,13 @@ def crear_app() -> Flask:
     app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
     app.config["MAX_CONTENT_LENGTH"] = 2 * 1024 * 1024  # 2 MB para uploads
 
+    # Cookie de sesión: no accesible desde JS, no se envía en peticiones de otros sitios
+    # y, fuera de desarrollo, solo por HTTPS.
+    app.config["SESSION_COOKIE_HTTPONLY"] = True
+    app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
+    app.config["SESSION_COOKIE_SECURE"] = not es_debug()
+    app.config["REMEMBER_COOKIE_SECURE"] = not es_debug()
+
     # Detrás del proxy de Render: leer la IP real del cliente (X-Forwarded-For).
     app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
 
@@ -62,7 +69,9 @@ def crear_app() -> Flask:
         key_func=get_remote_address,
         app=app,
         default_limits=[],
-        storage_uri="memory://",
+        # memory:// es por proceso: con varios workers el límite se multiplica.
+        # En producción usa Redis: RATELIMIT_STORAGE_URI=redis://host:6379/0
+        storage_uri=os.getenv("RATELIMIT_STORAGE_URI", "memory://"),
     )
 
     chat_bp = chat_publico.crear_blueprint(limiter)
@@ -78,7 +87,7 @@ def crear_app() -> Flask:
             429,
         )
 
-    app.register_blueprint(auth.crear_blueprint())
+    app.register_blueprint(auth.crear_blueprint(limiter))
     app.register_blueprint(super_panel.crear_blueprint())
     app.register_blueprint(admin_panel.crear_blueprint())
     app.register_blueprint(chat_bp)
@@ -88,6 +97,11 @@ def crear_app() -> Flask:
             migrar_schema()
         except Exception as e:
             print(f"[migrar_schema] omitido: {e}")
+
+    @app.context_processor
+    def _politica():
+        # Enlace a la política de tratamiento de datos (Ley 1581) en el chat público
+        return {"politica_url": os.getenv("DAOP_POLITICA_URL", "")}
 
     @app.route("/")
     def home():
@@ -132,7 +146,8 @@ def bootstrap(app: Flask):
         u.set_password(password)
         db.session.add(u)
         db.session.commit()
-        print(f"Superadmin creado: {email}  /  contraseña: {password}")
+        # Nunca se imprime la contraseña: los logs de la plataforma la guardarían
+        print(f"Superadmin creado: {email}")
         print("Cambia SUPERADMIN_EMAIL / SUPERADMIN_PASSWORD en .env si quieres otra.")
 
 

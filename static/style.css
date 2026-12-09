@@ -373,3 +373,7 @@ body.chat-publico h1 { letter-spacing: 3px; text-align: center; margin-bottom: 2
 .leyenda .muestra { display: inline-block; width: 12px; height: 12px; border-radius: 2px; vertical-align: middle; margin-right: 6px; }
 .leyenda .muestra.entrada { background: #3b82f6; }
 .leyenda .muestra.salida { background: var(--c-primario); }
+
+/* Aviso de privacidad del chat público */
+.aviso-privacidad { font-size: 12px; opacity: .75; margin-top: 12px; line-height: 1.5; }
+.aviso-privacidad a { color: inherit; text-decoration: underline; }

@@ -11,6 +11,10 @@ from jarvis.cerebro import calcular_costo_usd
 from jarvis.db import Conversation, Message, Tenant, User, db
 
 
+# Los colores se insertan en el CSS del chat público: solo #RRGGBB
+COLOR_HEX = Regexp(r"^#[0-9a-fA-F]{6}$", message="Usa un color #RRGGBB.")
+
+
 def _slugify(texto: str) -> str:
     s = texto.lower().strip()
     s = re.sub(r"[^a-z0-9]+", "-", s)
@@ -23,8 +27,10 @@ class TenantForm(FlaskForm):
         "Slug (URL)",
         validators=[Optional(), Length(max=64), Regexp(r"^[a-z0-9-]+$", message="Solo minúsculas, números y guiones.")],
     )
-    color_primario = StringField("Color primario (#hex)", default="#38bdf8")
-    color_secundario = StringField("Color secundario (#hex)", default="#0f172a")
+    color_primario = StringField("Color primario (#hex)", default="#38bdf8", validators=[COLOR_HEX])
+    color_secundario = StringField(
+        "Color secundario (#hex)", default="#0f172a", validators=[COLOR_HEX]
+    )
     bienvenida = StringField("Mensaje de bienvenida", validators=[Length(max=500)])
     system_prompt = TextAreaField("Prompt del bot", validators=[DataRequired()])
     knowledge_base = TextAreaField("Base de conocimiento")
@@ -36,7 +42,9 @@ class AdminForm(FlaskForm):
         "Email del admin",
         validators=[DataRequired(), Regexp(r"^[^\s@]+@[^\s@]+\.[^\s@]+$", message="Email inválido.")],
     )
-    password = PasswordField("Contraseña", validators=[DataRequired(), Length(min=6)])
+    password = PasswordField(
+        "Contraseña (mínimo 10 caracteres)", validators=[DataRequired(), Length(min=10, max=128)]
+    )
 
 
 def crear_blueprint() -> Blueprint:

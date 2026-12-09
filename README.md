@@ -20,8 +20,8 @@ jarvis/
 ├── instance/
 │   └── jarvis.db                → SQLite (autogenerada)
 ├── jarvis/
-│   ├── acciones.py              → Herramientas (abrir apps, URLs, YouTube, etc.)
-│   ├── cerebro.py               → GPT + tool use, multi-tenant, persistencia
+│   ├── herramientas.py          → Herramientas seguras para el modelo (hoy ninguna)
+│   ├── cerebro.py               → GPT + tool use, multi-tenant, persistencia, tope diario
 │   ├── db.py                    → Modelos SQLAlchemy
 │   ├── auth.py                  → Login + decoradores de rol
 │   ├── super_panel.py           → Blueprint del superadmin
@@ -55,7 +55,8 @@ jarvis/
    ```
    python app.py --bootstrap
    ```
-   Por defecto: `admin@daop.local` / `daop1234` (¡cámbialo!).
+   Define `SUPERADMIN_EMAIL` y `SUPERADMIN_PASSWORD`. Solo con `FLASK_DEBUG=1` se admite la
+   contraseña de desarrollo `daop1234`; en producción el bootstrap se niega a usarla.
 
 4. **Arrancar:**
    ```
@@ -63,6 +64,25 @@ jarvis/
    ```
 
 5. **Abrir** http://localhost:5000 → te lleva al login.
+
+## Tests
+
+```
+pip install -r requirements-dev.txt
+pytest
+```
+
+## Seguridad
+
+- El chat `/c/<slug>` es **público** y el texto del visitante puede manipular al modelo
+  (prompt injection). Solo se registran en `jarvis/herramientas.py` herramientas que se
+  ejecutan en el servidor sobre datos del propio tenant: **nunca** comandos del sistema,
+  archivos o URLs arbitrarias. Las acciones de escritorio de la versión inicial se retiraron.
+- Errores del modelo: al visitante se le muestra un mensaje genérico; el detalle va al log.
+- Login limitado a 10 intentos/minuto por IP; `next` solo acepta rutas internas.
+- Rate limiting: con varios workers configura `RATELIMIT_STORAGE_URI` (Redis).
+- Cookies de sesión `HttpOnly`, `SameSite=Lax` y `Secure` fuera de desarrollo.
+- Privacidad (Ley 1581): el chat avisa que guarda los mensajes y enlaza `DAOP_POLITICA_URL`.
 
 ## Flujo típico de uso
 

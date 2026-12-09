@@ -1,8 +1,14 @@
 """Cerebro de DAOP — GPT con tool use, multi-tenant.
 
 Cada conversación está atada a un tenant (con su propio prompt y base de conocimiento)
-y se persiste en la DB. Las herramientas del PC sólo se exponen si el tenant las habilita
-(por ahora se exponen siempre — control fino vendrá después)."""
+y se persiste en la DB.
+
+Seguridad: el chat es PÚBLICO (cualquiera con el link escribe al modelo) y el texto del
+usuario puede manipular al modelo (prompt injection). Por eso solo se exponen
+herramientas de ``jarvis.herramientas`` que se ejecutan en el servidor sin efectos
+peligrosos. Las antiguas acciones de escritorio (abrir apps con shell, leer carpetas y
+archivos) se retiraron: daban ejecución de comandos y lectura de archivos del servidor
+a cualquier visitante."""
 import json
 import os
 from datetime import datetime
@@ -10,7 +16,7 @@ from typing import List
 
 from openai import OpenAI
 
-from jarvis import acciones
+from jarvis import herramientas
 from jarvis.db import Conversation, Message, Tenant, db
 
 MODEL = "gpt-5-mini"
@@ -60,7 +66,7 @@ def _tools_openai():
                 "parameters": h["input_schema"],
             },
         }
-        for h in acciones.HERRAMIENTAS
+        for h in herramientas.HERRAMIENTAS
     ]
 
 
@@ -86,17 +92,30 @@ def dentro_de_presupuesto(tenant: Tenant) -> bool:
     Si ya se alcanzó el tope, NO incrementa y devuelve False (el llamador responde 429).
     """
     hoy = datetime.utcnow().date()
-    if tenant.msg_count_date != hoy:
-        tenant.msg_count_today = 0
-        tenant.msg_count_date = hoy
-
-    if (tenant.msg_count_today or 0) >= cap_diario(tenant):
-        db.session.commit()  # persistir el reset de fecha si lo hubo
-        return False
-
-    tenant.msg_count_today = (tenant.msg_count_today or 0) + 1
+    # Un solo UPDATE condicional: atómico aunque lleguen varias peticiones a la vez
+    # (leer, sumar y guardar en Python dejaba pasar mensajes por encima del tope).
+    tabla = Tenant.__table__
+    es_hoy = tabla.c.msg_count_date == hoy
+    resultado = db.session.execute(
+        tabla.update()
+        .where(tabla.c.id == tenant.id)
+        .where(
+            db.or_(
+                tabla.c.msg_count_date.is_(None),
+                tabla.c.msg_count_date != hoy,
+                db.func.coalesce(tabla.c.msg_count_today, 0) < cap_diario(tenant),
+            )
+        )
+        .values(
+            msg_count_today=db.case(
+                (es_hoy, db.func.coalesce(tabla.c.msg_count_today, 0) + 1), else_=1
+            ),
+            msg_count_date=hoy,
+        )
+    )
     db.session.commit()
-    return True
+    db.session.refresh(tenant)
+    return resultado.rowcount == 1
 
 
 def obtener_o_crear_conversacion(tenant: Tenant, session_token: str | None) -> Conversation:
@@ -156,11 +175,11 @@ def responder(tenant: Tenant, conv: Conversation, texto_usuario: str) -> str:
     respuesta_final = ""
 
     for _ in range(MAX_TOOL_TURNS):
-        response = client.chat.completions.create(
-            model=MODEL,
-            messages=_historial_para_modelo(conv, system),
-            tools=_tools_openai(),
-        )
+        peticion = {"model": MODEL, "messages": _historial_para_modelo(conv, system)}
+        tools = _tools_openai()
+        if tools:  # la API rechaza una lista de tools vacía
+            peticion["tools"] = tools
+        response = client.chat.completions.create(**peticion)
         msg = response.choices[0].message
 
         tool_calls_payload = None
@@ -196,7 +215,7 @@ def responder(tenant: Tenant, conv: Conversation, texto_usuario: str) -> str:
                 args = json.loads(tc.function.arguments or "{}")
             except json.JSONDecodeError:
                 args = {}
-            salida = acciones.ejecutar(tc.function.name, args)
+            salida = herramientas.ejecutar(tc.function.name, args)
             db.session.add(
                 Message(
                     conversation_id=conv.id,
