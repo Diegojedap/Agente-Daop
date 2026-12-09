@@ -1,0 +1,41 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        bd: [sqlite, postgres]
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: agente
+          POSTGRES_PASSWORD: agente
+          POSTGRES_DB: agente_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U agente" --health-interval 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements-dev.txt
+      - name: Crear BD destino de la migración
+        if: matrix.bd == 'postgres'
+        run: PGPASSWORD=agente psql -h localhost -U agente -d agente_test -c "CREATE DATABASE agente_destino"
+      - name: Tests
+        env:
+          TEST_DATABASE_URL: ${{ matrix.bd == 'postgres' && 'postgresql://agente:agente@localhost:5432/agente_test' || '' }}
+          TEST_POSTGRES_URL: ${{ matrix.bd == 'postgres' && 'postgresql://agente:agente@localhost:5432/agente_destino' || '' }}
+        run: pytest -q

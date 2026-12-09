@@ -1,0 +1,23 @@
+# PostgreSQL para desarrollo local del Agente DAOP.
+#   docker compose up -d
+#   DATABASE_URL=postgresql://daop_agente:daop_agente_local@localhost:5433/daop_agente
+# Puerto 5433 para no chocar con el PostgreSQL de DAOP Core (5432).
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: daop_agente_postgres
+    environment:
+      POSTGRES_USER: daop_agente
+      POSTGRES_PASSWORD: daop_agente_local   # solo desarrollo
+      POSTGRES_DB: daop_agente
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - daop_agente_pg:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U daop_agente -d daop_agente"]
+      interval: 5s
+      retries: 10
+
+volumes:
+  daop_agente_pg:

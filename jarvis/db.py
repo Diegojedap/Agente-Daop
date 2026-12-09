@@ -4,6 +4,7 @@ from datetime import datetime
 
 from flask_login import UserMixin
 from flask_sqlalchemy import SQLAlchemy
+from sqlalchemy import inspect
 from werkzeug.security import check_password_hash, generate_password_hash
 
 db = SQLAlchemy()
@@ -116,10 +117,35 @@ class Message(db.Model):
     conversation = db.relationship("Conversation", back_populates="messages")
 
 
-def migrar_schema():
-    """Agrega columnas nuevas a tablas existentes (SQLite no soporta ALTER limpio).
+DEFAULT_DATABASE_URL = "sqlite:///jarvis.db"  # en instance/ (solo desarrollo)
 
-    Usar cada vez que se añada un campo a un modelo. Idempotente."""
+
+def url_bd(valor: str | None) -> str:
+    """URL de SQLAlchemy a partir de ``DATABASE_URL``.
+
+    Render, Heroku y otros entregan ``postgres://…``, que SQLAlchemy 2 ya no acepta;
+    ``postgresql://`` usaría psycopg2. Ambas se llevan al driver ``psycopg`` (v3).
+    """
+    url = (valor or "").strip() or DEFAULT_DATABASE_URL
+    for prefijo in ("postgres://", "postgresql://"):
+        if url.startswith(prefijo):
+            return "postgresql+psycopg://" + url[len(prefijo):]
+    return url
+
+
+def opciones_engine(url: str) -> dict:
+    """Pool para PostgreSQL: descarta conexiones muertas (reinicios, proxies que las
+    cierran por inactividad) en vez de fallar en la primera consulta."""
+    if url.startswith("postgresql"):
+        return {"pool_pre_ping": True, "pool_recycle": 300}
+    return {}
+
+
+def migrar_schema():
+    """Agrega a tablas existentes las columnas que los modelos ganaron después.
+
+    Funciona en SQLite y PostgreSQL. Usar cada vez que se añada un campo a un modelo.
+    Idempotente; las tablas que aún no existen se omiten (las crea ``db.create_all``)."""
     columnas_nuevas = {
         "messages": [
             ("prompt_tokens", "INTEGER"),
@@ -133,16 +159,22 @@ def migrar_schema():
             ("core_tenant_id", "VARCHAR(36)"),
         ],
     }
+    inspector = inspect(db.engine)
     with db.engine.connect() as conn:
         for tabla, cols in columnas_nuevas.items():
-            existentes = {row[1] for row in conn.exec_driver_sql(f"PRAGMA table_info({tabla})")}
+            if not inspector.has_table(tabla):
+                continue
+            existentes = {c["name"] for c in inspector.get_columns(tabla)}
             for nombre, tipo in cols:
                 if nombre not in existentes:
                     try:
                         conn.exec_driver_sql(f"ALTER TABLE {tabla} ADD COLUMN {nombre} {tipo}")
                         conn.commit()
                     except Exception as e:
+                        conn.rollback()  # en PostgreSQL un error aborta la transacción
                         print(f"[migrar_schema] no se pudo agregar {tabla}.{nombre}: {e}")
+        if not inspector.has_table("tenants"):
+            return
         # Vínculo con DAOP Core: un tenant de Core corresponde a una sola empresa
         conn.exec_driver_sql(
             "CREATE UNIQUE INDEX IF NOT EXISTS ix_tenants_core_tenant_id "

@@ -28,6 +28,9 @@ jarvis/
 │   ├── super_panel.py           → Blueprint del superadmin
 │   ├── admin_panel.py           → Blueprint del admin de empresa
 │   └── chat_publico.py          → Blueprint del chat público
+├── scripts/
+│   └── migrar_a_postgres.py     → Copia única de datos SQLite → PostgreSQL
+├── docker-compose.yml           → PostgreSQL para desarrollo local (puerto 5433)
 ├── templates/
 │   ├── base.html, login.html
 │   ├── super/                   → dashboard, tenant_form
@@ -52,6 +55,10 @@ jarvis/
    SUPERADMIN_PASSWORD=algo-fuerte       # opcional
    ```
 
+   Base de datos: sin `DATABASE_URL` usa SQLite en `instance/jarvis.db` (solo desarrollo).
+   Para PostgreSQL en local: `docker compose up -d` y
+   `DATABASE_URL=postgresql://daop_agente:daop_agente_local@localhost:5433/daop_agente`.
+
 3. **Bootstrap inicial** (crea DB + superadmin):
    ```
    python app.py --bootstrap
@@ -72,6 +79,36 @@ jarvis/
 pip install -r requirements-dev.txt
 pytest
 ```
+
+Por defecto corren sobre SQLite. Contra PostgreSQL (dos BD vacías y desechables):
+
+```
+TEST_DATABASE_URL=postgresql://usuario:clave@localhost:5433/agente_test \
+TEST_POSTGRES_URL=postgresql://usuario:clave@localhost:5433/agente_destino pytest
+```
+
+La CI (`.github/workflows/ci.yml`) corre la suite en los dos motores.
+
+## Base de datos: PostgreSQL en producción
+
+- `DATABASE_URL` admite el formato de Render/Heroku (`postgres://…`); se usa el driver `psycopg` 3 con
+  `pool_pre_ping` (descarta conexiones cortadas). Fuera de desarrollo, SQLite genera una advertencia:
+  no admite varios procesos ni copias de seguridad en caliente.
+- Tablas nuevas: `python app.py --bootstrap` (o al arrancar). Columnas nuevas de un modelo: se añaden
+  a `migrar_schema()` en `jarvis/db.py`, que funciona en SQLite y PostgreSQL. Para cambios mayores
+  (renombrar, cambiar tipos) conviene adoptar Alembic.
+- **Pasar una instalación existente de SQLite a PostgreSQL** (una vez, con la app detenida):
+
+  ```
+  python -m scripts.migrar_a_postgres --origen sqlite:///instance/jarvis.db \
+      --destino postgresql://usuario:clave@host:5432/daop_agente
+  ```
+
+  Copia empresas, usuarios, conversaciones y mensajes conservando los IDs, ajusta las secuencias,
+  compara los conteos y lo hace todo en una transacción (si falla, el destino queda vacío). Se niega
+  si el destino ya tiene datos. Luego apunta `DATABASE_URL` al destino y guarda el `.db` como respaldo.
+- Los logos siguen en disco (`static/uploads/logos`): en plataformas con disco efímero o varias
+  réplicas hay que montar un volumen persistente o moverlos a almacenamiento de objetos.
 
 ## Integración con DAOP Core
 
@@ -129,4 +166,4 @@ Detalles:
 - [x] Facturación / planes (vía DAOP Core)
 - [ ] RAG real (embeddings) para bases de conocimiento grandes
 - [ ] Tools por tenant (qué herramientas puede usar el bot de cada empresa)
-- [ ] Despliegue: Render / Railway + Postgres
+- [ ] Despliegue: Render / Railway (PostgreSQL ya soportado)

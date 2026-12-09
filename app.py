@@ -26,7 +26,7 @@ def es_debug() -> bool:
 
 def crear_app() -> Flask:
     from jarvis import admin_panel, auth, chat_publico, core_cliente, super_panel
-    from jarvis.db import db, migrar_schema
+    from jarvis.db import db, migrar_schema, opciones_engine, url_bd
 
     app = Flask(__name__)
 
@@ -43,9 +43,14 @@ def crear_app() -> Flask:
     # Integración con DAOP Core (opcional): falla al arrancar si está mal configurada
     core_cliente.validar_config(es_debug())
 
-    app.config["SQLALCHEMY_DATABASE_URI"] = os.getenv(
-        "DATABASE_URL", "sqlite:///jarvis.db"
-    )
+    # SQLite solo para desarrollo; en producción PostgreSQL (DATABASE_URL)
+    app.config["SQLALCHEMY_DATABASE_URI"] = url_bd(os.getenv("DATABASE_URL"))
+    app.config["SQLALCHEMY_ENGINE_OPTIONS"] = opciones_engine(app.config["SQLALCHEMY_DATABASE_URI"])
+    if not es_debug() and app.config["SQLALCHEMY_DATABASE_URI"].startswith("sqlite"):
+        app.logger.warning(
+            "Usando SQLite fuera de desarrollo: no admite varios procesos ni copias de "
+            "seguridad en caliente. Configura DATABASE_URL con PostgreSQL."
+        )
     app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
     app.config["MAX_CONTENT_LENGTH"] = 2 * 1024 * 1024  # 2 MB para uploads
 
@@ -117,8 +122,19 @@ def crear_app() -> Flask:
 
 
 def bootstrap(app: Flask):
-    """Crea las tablas y un superadmin inicial si no existe."""
-    from jarvis.db import User, db
+    """Crea las tablas y un superadmin inicial si no existe.
+
+    Con DAOP Core (DAOP_CORE_URL) solo crea las tablas: las cuentas viven en Core."""
+    from jarvis import core_cliente
+    from jarvis.db import User, db, migrar_schema
+
+    if core_cliente.integrado():
+        with app.app_context():
+            db.create_all()
+            migrar_schema()
+        print("Tablas listas. Modo DAOP Core: entra con un SUPER_ADMIN de Core "
+              "(python -m scripts.super_admin crear, en el servidor de Core).")
+        return
 
     email = os.getenv("SUPERADMIN_EMAIL", "admin@daop.local")
     password = os.getenv("SUPERADMIN_PASSWORD")
@@ -139,6 +155,7 @@ def bootstrap(app: Flask):
 
     with app.app_context():
         db.create_all()
+        migrar_schema()
 
         existente = db.session.execute(
             db.select(User).where(User.email == email)
