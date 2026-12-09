@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}Autorización de tratamiento de datos — DAOP{% endblock %}
+
+{% block content %}
+<div class="card card-login">
+    <h1>Autorización de datos</h1>
+    <p>
+        Antes de usar el panel necesitamos tu autorización para tratar tus datos personales
+        (Ley 1581 de 2012).
+        {% if politica_url %}
+            Lee la <a href="{{ politica_url }}" target="_blank" rel="noopener">política de tratamiento de datos</a>.
+        {% endif %}
+    </p>
+    <form method="post">
+        {{ form.hidden_tag() }}
+        <label class="checkbox">
+            {{ form.acepto() }} {{ form.acepto.label.text }}
+        </label>
+        {% for e in form.acepto.errors %}<span class="err">{{ e }}</span>{% endfor %}
+        <button type="submit">Continuar</button>
+    </form>
+    <p><a href="{{ url_for('auth.logout') }}">Salir</a></p>
+</div>
+{% endblock %}

@@ -48,6 +48,10 @@
     <label>{{ form.knowledge_base.label }} <small>— info de la empresa que el bot debe saber (precios, horarios, FAQs, procesos)</small></label>
     {{ form.knowledge_base(rows=10) }}
 
+    <label>{{ form.core_tenant_id.label }} <small>— UUID del tenant en DAOP Core; sus administradores, plan y cuota de IA vienen de Core</small></label>
+    {{ form.core_tenant_id(placeholder="00000000-0000-0000-0000-000000000000") }}
+    {% for e in form.core_tenant_id.errors %}<span class="err">{{ e }}</span>{% endfor %}
+
     <label class="checkbox">
         {{ form.activo() }} {{ form.activo.label.text }}
     </label>
@@ -55,7 +59,12 @@
     <button class="btn primary" type="submit">Guardar</button>
 </form>
 
-{% if tenant %}
+{% if tenant and integrado %}
+<div class="card">
+    <h2>Administradores de esta empresa</h2>
+    <p class="vacio">Las cuentas se gestionan en DAOP Core: entran al panel los propietarios, socios y administradores del tenant vinculado.</p>
+</div>
+{% elif tenant %}
 <div class="card">
     <h2>Administradores de esta empresa</h2>
     {% if tenant.admins %}
