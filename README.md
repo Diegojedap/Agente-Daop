@@ -24,7 +24,7 @@ jarvis/
 │   ├── cerebro.py               → GPT + tool use, multi-tenant, persistencia, tope diario
 │   ├── db.py                    → Modelos SQLAlchemy
 │   ├── auth.py                  → Login (local o DAOP Core) + decoradores de rol
-│   ├── core_cliente.py          → Cliente HTTP de DAOP Core (cuentas, tenant, cuota de IA)
+│   ├── core_cliente.py          → Integración con DAOP Core vía SDK daop-core-client (cuentas, tenant, cuota de IA)
 │   ├── panel_api.py             → Resumen agregado para el panel de dirección de Core
 │   ├── super_panel.py           → Blueprint del superadmin
 │   ├── admin_panel.py           → Blueprint del admin de empresa
@@ -47,6 +47,7 @@ jarvis/
    ```
    pip install -r requirements.txt
    ```
+   Requiere `git`: el cliente de DAOP Core ([daop-core-client](https://github.com/Diegojedap/daop-sdk-python)) se instala desde su repositorio con una versión fija.
 
 2. **Llenar `.env`:**
    ```

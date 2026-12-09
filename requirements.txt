@@ -7,4 +7,6 @@ flask-wtf>=1.2.1
 flask-limiter>=3.5.0
 email-validator>=2.1.0
 requests>=2.32.0
+# Cliente oficial de DAOP Core (versión fija; ver su CHANGELOG antes de subirla)
+daop-core-client @ git+https://github.com/Diegojedap/daop-sdk-python@v0.1.1
 psycopg[binary]>=3.2

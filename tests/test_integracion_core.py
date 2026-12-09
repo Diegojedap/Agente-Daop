@@ -337,7 +337,8 @@ def test_clave_de_servicio_mal_configurada_es_503(client, core_falso, vinculado,
     monkeypatch.setenv("DAOP_CORE_SERVICE_KEY", "clave-equivocada")
     assert client.get("/c/sonrisa").status_code == 503
     core.limpiar_cache()
-    monkeypatch.setattr(core, "estado_tenant", lambda _id: {"activo": True, "modulo_habilitado": True})
+    monkeypatch.setattr(core._ClienteAgente, "estado_tenant",
+                        lambda *_a, **_k: {"activo": True, "modulo_habilitado": True})
     r = preguntar(client)
     assert r.status_code == 503
     assert openai_falso.peticiones == []
