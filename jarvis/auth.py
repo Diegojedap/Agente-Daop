@@ -1,5 +1,6 @@
 """Autenticación y autorización para DAOP SaaS."""
 from functools import wraps
+from urllib.parse import urlparse
 
 from flask import abort, flash, redirect, render_template, request, url_for
 from flask_login import LoginManager, current_user, login_required, login_user, logout_user
@@ -46,12 +47,29 @@ def admin_required(f):
     return wrapper
 
 
-def crear_blueprint():
+def destino_seguro(siguiente: str | None) -> str | None:
+    """Solo acepta rutas internas (``/admin``…): evita redirecciones a otros dominios
+    (``//evil.com``, ``https://evil.com``, ``/\\evil.com``) usadas en phishing."""
+    if not siguiente or not siguiente.startswith("/") or siguiente.startswith(("//", "/\\")):
+        return None
+    partes = urlparse(siguiente)
+    if partes.scheme or partes.netloc:
+        return None
+    return siguiente
+
+
+def crear_blueprint(limiter=None):
     from flask import Blueprint
 
     bp = Blueprint("auth", __name__)
 
+    # Fuerza bruta: intentos de login por IP (solo cuentan los POST)
+    limitar = (
+        limiter.limit("10 per minute", methods=["POST"]) if limiter else (lambda f: f)
+    )
+
     @bp.route("/login", methods=["GET", "POST"])
+    @limitar
     def login():
         if current_user.is_authenticated:
             return redirect(_destino_por_rol(current_user))
@@ -63,7 +81,7 @@ def crear_blueprint():
             ).scalar_one_or_none()
             if user and user.check_password(form.password.data):
                 login_user(user)
-                siguiente = request.args.get("next") or _destino_por_rol(user)
+                siguiente = destino_seguro(request.args.get("next")) or _destino_por_rol(user)
                 return redirect(siguiente)
             flash("Credenciales inválidas.", "error")
         return render_template("login.html", form=form)

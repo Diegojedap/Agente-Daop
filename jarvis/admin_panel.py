@@ -6,7 +6,7 @@ from flask_login import current_user
 from flask_wtf import FlaskForm
 from flask_wtf.file import FileAllowed, FileField
 from wtforms import StringField, SubmitField, TextAreaField
-from wtforms.validators import DataRequired, Length, Optional
+from wtforms.validators import DataRequired, Length, Optional, Regexp
 
 from jarvis import uploads
 from jarvis.auth import admin_required
@@ -14,10 +14,14 @@ from jarvis.cerebro import PRECIO_INPUT_USD_POR_1M, PRECIO_OUTPUT_USD_POR_1M, ca
 from jarvis.db import Conversation, Message, Tenant, db
 
 
+# Los colores se insertan en el CSS del chat público: solo #RRGGBB
+COLOR_HEX = Regexp(r"^#[0-9a-fA-F]{6}$", message="Usa un color #RRGGBB.")
+
+
 class BrandingForm(FlaskForm):
     nombre = StringField("Nombre", validators=[DataRequired(), Length(max=120)])
-    color_primario = StringField("Color primario", validators=[DataRequired()])
-    color_secundario = StringField("Color secundario", validators=[DataRequired()])
+    color_primario = StringField("Color primario", validators=[DataRequired(), COLOR_HEX])
+    color_secundario = StringField("Color secundario", validators=[DataRequired(), COLOR_HEX])
     bienvenida = StringField("Mensaje de bienvenida", validators=[Length(max=500)])
     logo = FileField(
         "Logo (PNG, JPG, WEBP, GIF, máx 2MB)",

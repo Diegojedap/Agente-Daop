@@ -1,5 +1,8 @@
 """Chat público con branding por tenant — la cara que ven los clientes finales."""
-from flask import Blueprint, abort, jsonify, render_template, request
+from flask import Blueprint, abort, current_app, jsonify, render_template, request
+
+# Longitud máxima de un mensaje del visitante (protege presupuesto y contexto)
+MAX_TEXTO = 2000
 
 from jarvis import cerebro
 from jarvis.db import Tenant, db
@@ -33,6 +36,11 @@ def crear_blueprint(limiter=None) -> Blueprint:
 
         if not texto:
             return jsonify({"respuesta": "No escribiste nada."}), 400
+        if len(texto) > MAX_TEXTO:
+            return jsonify({
+                "error": "mensaje_largo",
+                "respuesta": f"El mensaje es demasiado largo (máximo {MAX_TEXTO} caracteres).",
+            }), 400
 
         # Tope de presupuesto: se verifica ANTES de llamar a GPT para no quemar tokens.
         if not cerebro.dentro_de_presupuesto(t):
@@ -46,14 +54,20 @@ def crear_blueprint(limiter=None) -> Blueprint:
 
         try:
             respuesta = cerebro.responder(t, conv, texto)
-        except RuntimeError as e:
-            return jsonify({"respuesta": f"Configuración incompleta: {e}"}), 500
-        except Exception as e:
-            return jsonify({"respuesta": f"Error hablando con GPT: {e}"}), 500
+        except Exception:
+            # El detalle va al log del servidor; al visitante nunca se le muestran
+            # excepciones (podrían revelar configuración, rutas o claves).
+            current_app.logger.exception("Error respondiendo en el chat de %s", slug)
+            return jsonify({
+                "error": "error_interno",
+                "respuesta": "El asistente no está disponible en este momento. "
+                             "Intenta de nuevo en unos minutos.",
+            }), 503
 
         return jsonify({"respuesta": respuesta, "session": conv.session_token})
 
     @bp.route("/<slug>/api/reiniciar", methods=["POST"])
+    @aplicar_limite
     def reiniciar(slug):
         t = _tenant_por_slug(slug)
         data = request.get_json() or {}

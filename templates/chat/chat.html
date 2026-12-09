@@ -48,6 +48,13 @@
             </label>
             <button type="button" id="btnReiniciar" class="ghost">Nueva conversación</button>
         </div>
+
+        {# Ley 1581 de 2012: informar al titular antes de que escriba #}
+        <p class="aviso-privacidad">
+            Tus mensajes se guardan para responderte y mejorar la atención de {{ tenant.nombre }}.
+            No compartas contraseñas ni datos sensibles.
+            {% if politica_url %}<a href="{{ politica_url }}" target="_blank" rel="noopener">Política de tratamiento de datos</a>{% endif %}
+        </p>
     </div>
 
     <script>
