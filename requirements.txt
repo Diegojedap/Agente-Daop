@@ -10,3 +10,7 @@ requests>=2.32.0
 # Cliente oficial de DAOP Core (versión fija; ver su CHANGELOG antes de subirla)
 daop-core-client @ git+https://github.com/Diegojedap/daop-sdk-python@v0.1.1
 psycopg[binary]>=3.2
+# Servidor WSGI de producción (imagen Docker); en desarrollo basta python app.py
+gunicorn>=23.0
+# Backend de Flask-Limiter cuando RATELIMIT_STORAGE_URI=redis://... (varios procesos)
+redis>=5.0

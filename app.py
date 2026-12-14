@@ -1,5 +1,6 @@
 """DAOP SaaS — servidor principal.
-Corre con:  python app.py
+Corre con:  python app.py   (desarrollo)
+Producción: gunicorn app:app (ver Dockerfile)
 Bootstrap inicial (crea tablas + superadmin):  python app.py --bootstrap
 """
 import os
@@ -116,6 +117,16 @@ def crear_app() -> Flask:
             "politica_url": os.getenv("DAOP_POLITICA_URL", ""),
             "integrado": core_cliente.integrado(),
         }
+
+    @app.route("/health")
+    def health():
+        """Sonda de salud para Docker y el proxy: la app responde y la BD acepta consultas."""
+        try:
+            db.session.execute(db.text("SELECT 1"))
+        except Exception:
+            db.session.rollback()
+            return jsonify({"status": "error", "bd": "no disponible"}), 503
+        return jsonify({"status": "ok"})
 
     @app.route("/")
     def home():
