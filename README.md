@@ -75,6 +75,19 @@ jarvis/
 
 5. **Abrir** http://localhost:5000 → te lleva al login.
 
+## Producción con Docker
+
+```
+docker build -t daop-agente .
+docker run --rm --env-file .env daop-agente python app.py --bootstrap   # una vez
+docker run -d --env-file .env -p 8000:8000 -v agente_logos:/app/static/uploads daop-agente
+```
+
+- Sirve con **gunicorn** (`WEB_CONCURRENCY` procesos, 2 por defecto). Con más de uno, pon el rate limit en Redis (`RATELIMIT_STORAGE_URI=redis://…`).
+- `GET /health` responde 200 si la app y la base de datos están bien (503 si la BD no responde). Lo usan el `HEALTHCHECK` de la imagen y el proxy.
+- Los logos se guardan en `static/uploads`: móntalo como volumen.
+- El despliegue completo (Core + Agente + sitio + HTTPS + copias) está en el repositorio [daop-infra](https://github.com/Diegojedap/daop-infra).
+
 ## Tests
 
 ```
